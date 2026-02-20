@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fixed vs Adaptive Traffic Signal — Efficiency Comparison</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#f4efe6; --card:#fff; --border:#ddd4c4; --text:#181210; --muted:#8a7e72;
+  --accent:#e8622a; --blue:#2563eb;
+  --green:#22c55e; --yellow:#eab308; --red:#ef4444;
+  --fixed:#2563eb; --adaptive:#e8622a;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);font-family:'Syne',sans-serif;color:var(--text);min-height:100vh;display:flex;flex-direction:column;}
+
+/* HEADER */
+header{padding:14px 28px;border-bottom:1.5px solid var(--border);background:var(--card);display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.hlogo{display:flex;align-items:center;gap:10px;}
+.logo{width:30px;height:30px;background:var(--accent);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:16px;}
+header h1{font-size:1rem;font-weight:800;}
+header p{font-size:0.7rem;color:var(--muted);font-family:'DM Mono',monospace;margin-top:1px;}
+.hcontrols{display:flex;align-items:center;gap:10px;}
+.btn{padding:8px 18px;border-radius:7px;border:none;font-family:'Syne',sans-serif;font-weight:700;font-size:0.8rem;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:6px;}
+.btn-primary{background:var(--accent);color:#fff;}
+.btn-primary:hover{background:#cc501f;}
+.btn-secondary{background:transparent;border:1.5px solid var(--border);color:var(--text);}
+.btn-secondary:hover{background:var(--border);}
+.speed-ctrl{display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--muted);font-family:'DM Mono',monospace;}
+.speed-ctrl input{accent-color:var(--accent);}
+.timer-badge{background:#1a1a1a;color:#fff;font-family:'DM Mono',monospace;font-size:0.82rem;padding:6px 14px;border-radius:6px;font-weight:500;}
+.status-pill{padding:4px 12px;border-radius:20px;font-size:0.72rem;font-weight:700;font-family:'DM Mono',monospace;}
+.pill-running{background:#dcfce7;color:#15803d;}
+.pill-stopped{background:#fef2f2;color:#b91c1c;}
+.pill-done{background:#fff7ed;color:#c2410c;}
+
+/* MAIN LAYOUT */
+.main{display:flex;flex-direction:column;flex:1;}
+
+/* SIM ROW */
+.sim-row{display:grid;grid-template-columns:1fr 1fr;border-bottom:1.5px solid var(--border);}
+
+.sim-panel{display:flex;flex-direction:column;}
+.sim-header{padding:10px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;}
+.sim-tag{padding:3px 10px;border-radius:20px;font-size:0.7rem;font-weight:700;font-family:'DM Mono',monospace;}
+.tag-fixed{background:#dbeafe;color:#1d4ed8;}
+.tag-adaptive{background:#fff0e8;color:#c2410c;}
+.sim-title{font-size:0.88rem;font-weight:700;}
+.sim-desc{font-size:0.68rem;color:var(--muted);font-family:'DM Mono',monospace;margin-left:auto;}
+
+.sim-body{display:flex;padding:14px;gap:14px;align-items:flex-start;}
+.canvas-wrap{position:relative;flex-shrink:0;}
+canvas{border-radius:10px;box-shadow:0 4px 24px rgba(0,0,0,.1);display:block;}
+.canv-overlay{position:absolute;top:8px;left:8px;background:rgba(255,255,255,.92);border:1px solid var(--border);border-radius:5px;padding:5px 8px;font-family:'DM Mono',monospace;font-size:0.65rem;line-height:1.8;color:var(--muted);}
+.sig-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px;vertical-align:middle;}
+.sig-g{background:#22c55e;box-shadow:0 0 5px #22c55e;}
+.sig-y{background:#eab308;box-shadow:0 0 5px #eab308;}
+.sig-r{background:#ef4444;box-shadow:0 0 5px #ef4444;}
+
+/* STATS PANEL INSIDE SIM */
+.sim-stats{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start;}
+.scard{background:#faf8f5;border:1px solid var(--border);border-radius:8px;padding:9px 11px;}
+.scard-label{font-size:0.68rem;color:var(--muted);font-family:'DM Mono',monospace;margin-bottom:3px;}
+.scard-val{font-size:1.1rem;font-weight:700;font-family:'DM Mono',monospace;}
+.scard-sub{font-size:0.63rem;color:var(--muted);font-family:'DM Mono',monospace;margin-top:1px;}
+.dir-mini{display:flex;flex-direction:column;gap:3px;margin-top:2px;}
+.dir-mini-row{display:flex;align-items:center;justify-content:space-between;font-size:0.7rem;padding:2px 0;border-bottom:1px solid var(--border);}
+.dir-mini-row:last-child{border-bottom:none;}
+.dir-mini-num{font-family:'DM Mono',monospace;font-weight:600;}
+
+/* DIVIDER between panels */
+.sim-panel:first-child{border-right:1.5px solid var(--border);}
+
+/* EFFICIENCY REPORT */
+.report{background:var(--card);border-top:2px solid var(--border);padding:20px 28px;display:none;}
+.report.visible{display:block;}
+.report-title{font-size:1.1rem;font-weight:800;margin-bottom:4px;display:flex;align-items:center;gap:8px;}
+.report-sub{font-size:0.75rem;color:var(--muted);font-family:'DM Mono',monospace;margin-bottom:20px;}
+
+.report-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+.rcard{border:1.5px solid var(--border);border-radius:10px;padding:14px;position:relative;overflow:hidden;}
+.rcard::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+.rcard-fixed::before{background:var(--fixed);}
+.rcard-adaptive::before{background:var(--adaptive);}
+.rcard-compare::before{background:var(--green);}
+.rcard-label{font-size:0.72rem;color:var(--muted);font-family:'DM Mono',monospace;margin-bottom:6px;}
+.rcard-val{font-size:1.6rem;font-weight:800;font-family:'DM Mono',monospace;line-height:1;}
+.rcard-unit{font-size:0.72rem;color:var(--muted);margin-top:3px;font-family:'DM Mono',monospace;}
+.rcard-compare .rcard-val{color:var(--green);}
+
+.compare-table{width:100%;border-collapse:collapse;font-size:0.82rem;margin-bottom:16px;}
+.compare-table th{text-align:left;padding:8px 12px;border-bottom:2px solid var(--border);font-size:0.72rem;font-family:'DM Mono',monospace;color:var(--muted);font-weight:500;}
+.compare-table td{padding:9px 12px;border-bottom:1px solid var(--border);}
+.compare-table tr:last-child td{border-bottom:none;}
+.compare-table tr:hover td{background:#faf8f4;}
+.metric-name{font-weight:600;}
+.fixed-val{color:var(--fixed);font-family:'DM Mono',monospace;font-weight:600;}
+.adapt-val{color:var(--adaptive);font-family:'DM Mono',monospace;font-weight:600;}
+.improve-val{color:var(--green);font-family:'DM Mono',monospace;font-weight:700;}
+.worse-val{color:var(--red);font-family:'DM Mono',monospace;font-weight:700;}
+
+.verdict{background:linear-gradient(135deg,#fff7ed,#fef2ea);border:1.5px solid #f5c4a0;border-radius:10px;padding:16px 20px;display:flex;align-items:flex-start;gap:14px;}
+.verdict-icon{font-size:2rem;line-height:1;}
+.verdict-text h3{font-size:0.95rem;font-weight:700;margin-bottom:4px;}
+.verdict-text p{font-size:0.78rem;color:var(--muted);line-height:1.6;}
+
+/* Progress bar for simulation */
+.progress-bar-wrap{height:3px;background:var(--border);}
+.progress-bar{height:100%;background:var(--accent);transition:width .5s linear;width:0%;}
+
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hlogo">
+    <div class="logo">🚦</div>
+    <div>
+      <h1>Fixed Time vs Adaptive Traffic Signal — Comparison</h1>
+      <p>Same traffic · Same duration · Different intelligence</p>
+    </div>
+  </div>
+  <div class="hcontrols">
+    <div class="speed-ctrl">
+      Speed:
+      <input type="range" min="1" max="8" value="3" id="speedSlider" style="width:70px" oninput="simSpeed=+this.value;document.getElementById('speedLabel').textContent=simSpeed+'×'">
+      <span id="speedLabel">3×</span>
+    </div>
+    <span class="timer-badge" id="globalTimer">60s</span>
+    <span class="status-pill pill-stopped" id="statusPill">Stopped</span>
+    <button class="btn btn-secondary" onclick="resetAll()" id="resetBtn">↺ Reset</button>
+    <button class="btn btn-primary" onclick="toggleAll()" id="mainBtn">▶ Start Both</button>
+  </div>
+</header>
+
+<!-- Progress -->
+<div class="progress-bar-wrap"><div class="progress-bar" id="progressBar"></div></div>
+
+<div class="main">
+  <div class="sim-row">
+
+    <!-- FIXED TIME PANEL -->
+    <div class="sim-panel" id="fixedPanel">
+      <div class="sim-header">
+        <span class="sim-tag tag-fixed">FIXED TIME</span>
+        <span class="sim-title">Traditional Signal (18s fixed green)</span>
+        <span class="sim-desc">No intelligence · constant cycle</span>
+      </div>
+      <div class="sim-body">
+        <div class="canvas-wrap">
+          <canvas id="fixedCanvas" width="340" height="320"></canvas>
+          <div class="canv-overlay" id="fixedOverlay">
+            <div><span class="sig-dot" id="fns-dot"></span>N–S: <span id="fns-t">—</span></div>
+            <div><span class="sig-dot" id="few-dot"></span>E–W: <span id="few-t">—</span></div>
+          </div>
+        </div>
+        <div class="sim-stats">
+          <div class="scard">
+            <div class="scard-label">Vehicles Passed</div>
+            <div class="scard-val" id="f-passed">0</div>
+            <div class="scard-sub">total throughput</div>
+          </div>
+          <div class="scard">
+            <div class="scard-label">Avg Wait Time</div>
+            <div class="scard-val" id="f-wait">0.0s</div>
+            <div class="scard-sub">per vehicle</div>
+          </div>
+          <div class="scard">
+            <div class="scard-label">In Queue</div>
+            <div class="scard-val" id="f-queue">0</div>
+            <div class="scard-sub">currently waiting</div>
+          </div>
+          <div class="scard">
+            <div class="scard-label">Throughput</div>
+            <div class="scard-val" id="f-tput">0.0</div>
+            <div class="scard-sub">vehicles/min</div>
+          </div>
+          <div class="scard" style="grid-column:span 2">
+            <div class="scard-label">Direction Counts</div>
+            <div class="dir-mini" id="f-dirs">
+              <div class="dir-mini-row"><span>↑ North</span><span class="dir-mini-num" id="f-n">0</span></div>
+              <div class="dir-mini-row"><span>↓ South</span><span class="dir-mini-num" id="f-s">0</span></div>
+              <div class="dir-mini-row"><span>→ East</span><span class="dir-mini-num" id="f-e">0</span></div>
+              <div class="dir-mini-row"><span>← West</span><span class="dir-mini-num" id="f-w">0</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADAPTIVE PANEL -->
+    <div class="sim-panel" id="adaptPanel">
+      <div class="sim-header">
+        <span class="sim-tag tag-adaptive">ADAPTIVE</span>
+        <span class="sim-title">Intelligent Signal (density-based green)</span>
+        <span class="sim-desc">Real-time vehicle detection · dynamic timing</span>
+      </div>
+      <div class="sim-body">
+        <div class="canvas-wrap">
+          <canvas id="adaptCanvas" width="340" height="320"></canvas>
+          <div class="canv-overlay" id="adaptOverlay">
+            <div><span class="sig-dot" id="ans-dot"></span>N–S: <span id="ans-t">—</span></div>
+            <div><span class="sig-dot" id="aew-dot"></span>E–W: <span id="aew-t">—</span></div>
+          </div>
+        </div>
+        <div class="sim-stats">
+          <div class="scard">
+            <div class="scard-label">Vehicles Passed</div>
+            <div class="scard-val" id="a-passed">0</div>
+            <div class="scard-sub">total throughput</div>
+          </div>
+          <div class="scard">
+            <div class="scard-label">Avg Wait Time</div>
+            <div class="scard-val" id="a-wait">0.0s</div>
+            <div class="scard-sub">per vehicle</div>
+          </div>
+          <div class="scard">
+            <div class="scard-label">In Queue</div>
+            <div class="scard-val" id="a-queue">0</div>
+            <div class="scard-sub">currently waiting</div>
+          </div>
+          <div class="scard">
+            <div class="scard-label">Throughput</div>
+            <div class="scard-val" id="a-tput">0.0</div>
+            <div class="scard-sub">vehicles/min</div>
+          </div>
+          <div class="scard" style="grid-column:span 2">
+            <div class="scard-label">Direction Counts</div>
+            <div class="dir-mini">
+              <div class="dir-mini-row"><span>↑ North</span><span class="dir-mini-num" id="a-n">0</span></div>
+              <div class="dir-mini-row"><span>↓ South</span><span class="dir-mini-num" id="a-s">0</span></div>
+              <div class="dir-mini-row"><span>→ East</span><span class="dir-mini-num" id="a-e">0</span></div>
+              <div class="dir-mini-row"><span>← West</span><span class="dir-mini-num" id="a-w">0</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- .sim-row -->
+
+  <!-- EFFICIENCY REPORT -->
+  <div class="report" id="report">
+    <div class="report-title">📊 Efficiency Report — <span id="report-duration">60</span>s Simulation Complete</div>
+    <div class="report-sub">Both simulations ran with identical traffic spawning. Results reflect each system's signal intelligence.</div>
+
+    <div class="report-grid">
+      <div class="rcard rcard-fixed">
+        <div class="rcard-label">Fixed: Vehicles Passed</div>
+        <div class="rcard-val" style="color:var(--fixed)" id="r-f-passed">—</div>
+        <div class="rcard-unit">vehicles in 60s</div>
+      </div>
+      <div class="rcard rcard-adaptive">
+        <div class="rcard-label">Adaptive: Vehicles Passed</div>
+        <div class="rcard-val" style="color:var(--adaptive)" id="r-a-passed">—</div>
+        <div class="rcard-unit">vehicles in 60s</div>
+      </div>
+      <div class="rcard rcard-fixed">
+        <div class="rcard-label">Fixed: Avg Wait Time</div>
+        <div class="rcard-val" style="color:var(--fixed)" id="r-f-wait">—</div>
+        <div class="rcard-unit">seconds per vehicle</div>
+      </div>
+      <div class="rcard rcard-adaptive">
+        <div class="rcard-label">Adaptive: Avg Wait Time</div>
+        <div class="rcard-val" style="color:var(--adaptive)" id="r-a-wait">—</div>
+        <div class="rcard-unit">seconds per vehicle</div>
+      </div>
+    </div>
+
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th>🔵 Fixed Time</th>
+          <th>🟠 Adaptive</th>
+          <th>Improvement</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="metric-name">Total Vehicles Passed</td><td class="fixed-val" id="t-f-passed">—</td><td class="adapt-val" id="t-a-passed">—</td><td id="t-passed-imp">—</td></tr>
+        <tr><td class="metric-name">Average Wait Time</td><td class="fixed-val" id="t-f-wait">—</td><td class="adapt-val" id="t-a-wait">—</td><td id="t-wait-imp">—</td></tr>
+        <tr><td class="metric-name">Throughput (veh/min)</td><td class="fixed-val" id="t-f-tput">—</td><td class="adapt-val" id="t-a-tput">—</td><td id="t-tput-imp">—</td></tr>
+        <tr><td class="metric-name">Total Queue Time (sum)</td><td class="fixed-val" id="t-f-totalwait">—</td><td class="adapt-val" id="t-a-totalwait">—</td><td id="t-totalwait-imp">—</td></tr>
+        <tr><td class="metric-name">Signal Cycles Completed</td><td class="fixed-val" id="t-f-cycles">—</td><td class="adapt-val" id="t-a-cycles">—</td><td id="t-cycles-note">—</td></tr>
+      </tbody>
+    </table>
+
+    <div class="verdict">
+      <div class="verdict-icon">🏆</div>
+      <div class="verdict-text">
+        <h3 id="verdict-title">Adaptive is More Efficient</h3>
+        <p id="verdict-body">Loading results...</p>
+      </div>
+    </div>
+  </div>
+
+</div><!-- .main -->
+
+<script>
+// ═══════════════════════════════════════════
+//  SHARED CONSTANTS
+// ═══════════════════════════════════════════
+const SIM_DURATION = 60; // seconds of simulation time
+const DEF_YELLOW = 4;
+const FIXED_GREEN = 18;   // fixed timer always uses this
+const MIN_G = 8, MAX_G = 40;
+
+let simSpeed = 3;
+let running = false;
+let globalTime = 0;  // simulated seconds elapsed
+let lastT = 0, timeAcc = 0;
+let finished = false;
+
+const VTYPES = ['car','car','car','car','bus','truck','bike'];
+const COLORS  = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c','#e67e22','#c0392b','#16a085','#d35400','#27ae60','#8e44ad'];
+const DIRS = ['north','south','east','west'];
+
+// ═══════════════════════════════════════════
+//  SIMULATION FACTORY
+//  Creates an independent simulation instance
+// ═══════════════════════════════════════════
+function createSim(canvasId, isAdaptive) {
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const CX = W/2, CY = H/2;
+  const ROAD_W = 60;
+  const LANE_W = ROAD_W / 2;
+  const HALF = ROAD_W / 2;
+  const STOP_D = HALF + 6;
+
+  // Lane centers
+  const LC_N = CX - LANE_W/2;
+  const LC_S = CX + LANE_W/2;
+  const LC_E = CY - LANE_W/2;
+  const LC_W = CY + LANE_W/2;
+
+  function stopLine(dir) {
+    if(dir==='north') return CY + STOP_D;  // ↑ approaches from bottom
+    if(dir==='south') return CY - STOP_D;  // ↓ approaches from top
+    if(dir==='east')  return CX - STOP_D;  // → approaches from left
+    if(dir==='west')  return CX + STOP_D;  // ← approaches from right
+  }
+  function laneCenter(dir) {
+    if(dir==='north') return LC_N;
+    if(dir==='south') return LC_S;
+    if(dir==='east')  return LC_E;
+    return LC_W;
+  }
+
+  let vehicles = [], idCtr = 0;
+  let phase = 'ns-green', phaseTimer = isAdaptive ? MIN_G : FIXED_GREEN;
+  let phaseAcc = 0;
+  let passed = 0, totalWait = 0, cycles = 0;
+  let nsGT = FIXED_GREEN, ewGT = FIXED_GREEN;
+
+  function canGo(dir) {
+    if(phase==='ns-green') return dir==='north'||dir==='south';
+    if(phase==='ew-green') return dir==='east'||dir==='west';
+    return false;
+  }
+
+  function spawnVehicle(type, dir) {
+    const color = COLORS[Math.floor(Math.random()*COLORS.length)];
+    const spd = type==='bike'?1.7:type==='bus'?1.1:type==='truck'?1.15:1.5;
+    const bLen = type==='bus'?20:type==='truck'?18:type==='bike'?7:12;
+    const bWid = type==='bus'?9:type==='truck'?9:type==='bike'?4:7;
+    const lc = laneCenter(dir);
+    let x, y;
+    if(dir==='north') { x=lc; y=H+bLen; }
+    else if(dir==='south') { x=lc; y=-bLen; }
+    else if(dir==='east')  { x=-bLen; y=lc; }
+    else { x=W+bLen; y=lc; }
+    vehicles.push({id:idCtr++,dir,type,color,spd,bLen,bWid,x,y,crossed:false,removed:false,waitTime:0,stopped:false});
+  }
+
+  function adaptiveGreen(axis) {
+    const dirs = axis==='ns' ? ['north','south'] : ['east','west'];
+    const n = vehicles.filter(v=>!v.removed&&dirs.includes(v.dir)&&!v.crossed).length;
+    return Math.min(MAX_G, Math.max(MIN_G, Math.ceil(n*2.1/2) || MIN_G));
+  }
+
+  function updatePhase(dt) {
+    phaseAcc += dt;
+    if(phaseAcc >= phaseTimer) {
+      phaseAcc = 0;
+      if(phase==='ns-green') {
+        phase='ns-yellow'; phaseTimer=DEF_YELLOW;
+      } else if(phase==='ns-yellow') {
+        phase='ew-green';
+        ewGT = isAdaptive ? adaptiveGreen('ew') : FIXED_GREEN;
+        phaseTimer = ewGT; cycles++;
+      } else if(phase==='ew-green') {
+        phase='ew-yellow'; phaseTimer=DEF_YELLOW;
+      } else {
+        phase='ns-green';
+        nsGT = isAdaptive ? adaptiveGreen('ns') : FIXED_GREEN;
+        phaseTimer = nsGT; cycles++;
+      }
+    }
+  }
+
+  function updateVehicles(dt) {
+    const byDir = {north:[],south:[],east:[],west:[]};
+    for(const v of vehicles) if(!v.removed) byDir[v.dir].push(v);
+
+    for(const [dir,vs] of Object.entries(byDir)) {
+      vs.sort((a,b)=>{
+        if(dir==='north') return a.y-b.y;
+        if(dir==='south') return b.y-a.y;
+        if(dir==='east')  return b.x-a.x;
+        return a.x-b.x;
+      });
+
+      for(let i=0;i<vs.length;i++){
+        const v=vs[i];
+        const sl=stopLine(dir);
+        const go=canGo(dir)||v.crossed;
+        let move=true;
+
+        if(i>0){
+          const ahead=vs[i-1]; const GAP=4;
+          let dist;
+          if(dir==='north') dist=v.y-ahead.y;
+          else if(dir==='south') dist=ahead.y-v.y;
+          else if(dir==='east')  dist=ahead.x-v.x;
+          else dist=v.x-ahead.x;
+          if(dist < v.bLen/2+ahead.bLen/2+GAP) move=false;
+        }
+
+        if(!v.crossed&&!go){
+          if(dir==='north'&&v.y-v.bLen/2<=sl) move=false;
+          if(dir==='south'&&v.y+v.bLen/2>=sl) move=false;
+          if(dir==='east' &&v.x+v.bLen/2>=sl) move=false;
+          if(dir==='west' &&v.x-v.bLen/2<=sl) move=false;
+        }
+
+        if(!move){v.waitTime+=dt;v.stopped=true;continue;}
+        v.stopped=false;
+        const s=v.spd*simSpeed;
+        if(dir==='north') v.y-=s;
+        else if(dir==='south') v.y+=s;
+        else if(dir==='east') v.x+=s;
+        else v.x-=s;
+
+        if(!v.crossed){
+          if(dir==='north'&&v.y<CY){v.crossed=true;passed++;totalWait+=v.waitTime;}
+          if(dir==='south'&&v.y>CY){v.crossed=true;passed++;totalWait+=v.waitTime;}
+          if(dir==='east' &&v.x>CX){v.crossed=true;passed++;totalWait+=v.waitTime;}
+          if(dir==='west' &&v.x<CX){v.crossed=true;passed++;totalWait+=v.waitTime;}
+        }
+        if(v.y<-50||v.y>H+50||v.x<-50||v.x>W+50) v.removed=true;
+      }
+    }
+    vehicles=vehicles.filter(v=>!v.removed);
+  }
+
+  // ── DRAWING ──
+  function drawScene() {
+    ctx.fillStyle='#8fa87e'; ctx.fillRect(0,0,W,H);
+    drawBlocks();
+    // Sidewalks
+    ctx.fillStyle='#c2b5a5';
+    ctx.fillRect(CX-HALF-11,0,11,CY-HALF);ctx.fillRect(CX+HALF,0,11,CY-HALF);
+    ctx.fillRect(CX-HALF-11,CY+HALF,11,H-CY-HALF);ctx.fillRect(CX+HALF,CY+HALF,11,H-CY-HALF);
+    ctx.fillRect(0,CY-HALF-11,CX-HALF,11);ctx.fillRect(CX+HALF,CY-HALF-11,W-CX-HALF,11);
+    ctx.fillRect(0,CY+HALF,CX-HALF,11);ctx.fillRect(CX+HALF,CY+HALF,W-CX-HALF,11);
+    // Roads
+    ctx.fillStyle='#2c2c2c';
+    ctx.fillRect(CX-HALF,0,ROAD_W,H);
+    ctx.fillRect(0,CY-HALF,W,ROAD_W);
+    ctx.fillStyle='#343434';
+    ctx.fillRect(CX-HALF,CY-HALF,ROAD_W,ROAD_W);
+    drawMarkings();
+    drawStopLines();
+  }
+
+  function drawBlocks() {
+    const q=[
+      {x:8,y:8,w:CX-HALF-20,h:CY-HALF-20,c:'#c0b3a3'},
+      {x:CX+HALF+12,y:8,w:W-CX-HALF-18,h:CY-HALF-20,c:'#bbb0a0'},
+      {x:8,y:CY+HALF+12,w:CX-HALF-20,h:H-CY-HALF-18,c:'#c4b7a7'},
+      {x:CX+HALF+12,y:CY+HALF+12,w:W-CX-HALF-18,h:H-CY-HALF-18,c:'#b8ada0'},
+    ];
+    for(const b of q){
+      if(b.w<3||b.h<3)continue;
+      ctx.fillStyle=b.c;ctx.beginPath();ctx.roundRect(b.x,b.y,b.w,b.h,4);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,0.18)';
+      for(let r=b.y+8;r<b.y+b.h-6;r+=11)for(let c=b.x+8;c<b.x+b.w-6;c+=10)ctx.fillRect(c,r,6,6);
+    }
+  }
+
+  function drawMarkings() {
+    ctx.save();
+    // Yellow center dividers
+    ctx.strokeStyle='#f0c030'; ctx.lineWidth=1.5; ctx.setLineDash([]);
+    ctx.beginPath();ctx.moveTo(CX,0);ctx.lineTo(CX,CY-HALF);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(CX,CY+HALF);ctx.lineTo(CX,H);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,CY);ctx.lineTo(CX-HALF,CY);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(CX+HALF,CY);ctx.lineTo(W,CY);ctx.stroke();
+    // Edge lines
+    ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.lineWidth=1;
+    [[CX-HALF+1,0,CX-HALF+1,CY-HALF],[CX-HALF+1,CY+HALF,CX-HALF+1,H],
+     [CX+HALF-1,0,CX+HALF-1,CY-HALF],[CX+HALF-1,CY+HALF,CX+HALF-1,H],
+     [0,CY-HALF+1,CX-HALF,CY-HALF+1],[CX+HALF,CY-HALF+1,W,CY-HALF+1],
+     [0,CY+HALF-1,CX-HALF,CY+HALF-1],[CX+HALF,CY+HALF-1,W,CY+HALF-1]
+    ].forEach(([x1,y1,x2,y2])=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();});
+    // Direction arrows (tiny)
+    ctx.setLineDash([]);
+    ctx.font='10px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillStyle='rgba(74,222,128,0.45)';ctx.fillText('↑',LC_N,CY-HALF-16);ctx.fillText('↑',LC_N,CY+HALF+16);
+    ctx.fillStyle='rgba(248,113,113,0.45)';ctx.fillText('↓',LC_S,CY-HALF-16);ctx.fillText('↓',LC_S,CY+HALF+16);
+    ctx.fillStyle='rgba(96,165,250,0.45)';ctx.fillText('→',CX-HALF-16,LC_E);ctx.fillText('→',CX+HALF+16,LC_E);
+    ctx.fillStyle='rgba(251,191,36,0.45)';ctx.fillText('←',CX-HALF-16,LC_W);ctx.fillText('←',CX+HALF+16,LC_W);
+    // Compass
+    ctx.fillStyle='rgba(255,255,255,0.5)';ctx.font='bold 8px Syne,sans-serif';
+    ctx.fillText('N',CX,8);ctx.fillText('S',CX,H-6);ctx.fillText('E',W-6,CY);ctx.fillText('W',7,CY);
+    ctx.restore();
+  }
+
+  function drawStopLines() {
+    ctx.save(); ctx.strokeStyle='white'; ctx.lineWidth=2; ctx.setLineDash([]);
+    // North ↑ approach from bottom → stop line below intersection, left lane
+    ctx.beginPath();ctx.moveTo(CX-HALF,CY+STOP_D);ctx.lineTo(CX,CY+STOP_D);ctx.stroke();
+    // South ↓ approach from top → stop line above intersection, right lane
+    ctx.beginPath();ctx.moveTo(CX,CY-STOP_D);ctx.lineTo(CX+HALF,CY-STOP_D);ctx.stroke();
+    // East → approach from left → stop line left of intersection, top lane
+    ctx.beginPath();ctx.moveTo(CX-STOP_D,CY-HALF);ctx.lineTo(CX-STOP_D,CY);ctx.stroke();
+    // West ← approach from right → stop line right of intersection, bottom lane
+    ctx.beginPath();ctx.moveTo(CX+STOP_D,CY);ctx.lineTo(CX+STOP_D,CY+HALF);ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSignals() {
+    const ng=phase==='ns-green',ny=phase==='ns-yellow';
+    const eg=phase==='ew-green',ey=phase==='ew-yellow';
+    drawLight(ctx,CX-HALF-10,CY-HALF-10,8,22,ng,ny);
+    drawLight(ctx,CX+HALF+2,CY+HALF+2,8,22,ng,ny);
+    drawLight(ctx,CX+HALF+2,CY-HALF-10,8,22,eg,ey);
+    drawLight(ctx,CX-HALF-10,CY+HALF+2,8,22,eg,ey);
+  }
+
+  function drawVehicle(v) {
+    ctx.save();ctx.translate(v.x,v.y);
+    const isNS=v.dir==='north'||v.dir==='south';
+    const dW=isNS?v.bWid:v.bLen, dH=isNS?v.bLen:v.bWid;
+    ctx.fillStyle='rgba(0,0,0,0.22)';ctx.beginPath();ctx.roundRect(-dW/2+1,-dH/2+1,dW,dH,2);ctx.fill();
+    ctx.fillStyle=v.color;ctx.beginPath();ctx.roundRect(-dW/2,-dH/2,dW,dH,2);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.15)';ctx.beginPath();ctx.roundRect(-dW/2+1,-dH/2+1,dW-2,dH*0.4,1);ctx.fill();
+    ctx.fillStyle='rgba(150,210,255,0.75)';
+    if(v.dir==='north')ctx.fillRect(-dW/2+1,-dH/2,dW-2,3);
+    if(v.dir==='south')ctx.fillRect(-dW/2+1,dH/2-3,dW-2,3);
+    if(v.dir==='east')ctx.fillRect(dW/2-3,-dH/2+1,3,dH-2);
+    if(v.dir==='west')ctx.fillRect(-dW/2,-dH/2+1,3,dH-2);
+    ctx.restore();
+  }
+
+  // ── Update step ──
+  function update(dt) {
+    updatePhase(dt);
+    updateVehicles(dt);
+  }
+
+  function draw() {
+    drawScene();
+    drawSignals();
+    for(const v of vehicles) if(!v.removed) drawVehicle(v);
+  }
+
+  function getStats() {
+    const inQueue = vehicles.filter(v=>!v.removed&&!v.crossed&&v.stopped).length;
+    const avgWait = passed>0?(totalWait/passed):0;
+    return {passed, avgWait, totalWait, cycles, inQueue,
+      n:vehicles.filter(v=>!v.removed&&v.dir==='north').length,
+      s:vehicles.filter(v=>!v.removed&&v.dir==='south').length,
+      e:vehicles.filter(v=>!v.removed&&v.dir==='east').length,
+      w:vehicles.filter(v=>!v.removed&&v.dir==='west').length,
+      phase, phaseTimer, phaseAcc};
+  }
+
+  function reset() {
+    vehicles=[]; idCtr=0; phase='ns-green';
+    phaseTimer=isAdaptive?MIN_G:FIXED_GREEN;
+    phaseAcc=0; passed=0; totalWait=0; cycles=0;
+    nsGT=FIXED_GREEN; ewGT=FIXED_GREEN;
+    draw();
+  }
+
+  reset();
+
+  return { update, draw, spawnVehicle, getStats, reset,
+    get phase(){return phase;}, get phaseAcc(){return phaseAcc;}, get phaseTimer(){return phaseTimer;} };
+}
+
+// ═══════════════════════════════════════════
+//  SHARED LIGHT DRAW UTIL
+// ═══════════════════════════════════════════
+function drawLight(ctx,x,y,w,h,green,yellow){
+  ctx.save();
+  ctx.fillStyle='#111';ctx.beginPath();ctx.roundRect(x,y,w,h,2);ctx.fill();
+  ctx.beginPath();ctx.arc(x+w/2,y+4,2.5,0,Math.PI*2);
+  ctx.fillStyle=(!green&&!yellow)?'#ef4444':'#250808';
+  if(!green&&!yellow){ctx.shadowColor='#ef4444';ctx.shadowBlur=6;}
+  ctx.fill();ctx.shadowBlur=0;
+  ctx.beginPath();ctx.arc(x+w/2,y+11,2.5,0,Math.PI*2);
+  ctx.fillStyle=yellow?'#eab308':'#201800';
+  if(yellow){ctx.shadowColor='#eab308';ctx.shadowBlur=6;}
+  ctx.fill();ctx.shadowBlur=0;
+  ctx.beginPath();ctx.arc(x+w/2,y+18,2.5,0,Math.PI*2);
+  ctx.fillStyle=green?'#22c55e':'#011501';
+  if(green){ctx.shadowColor='#22c55e';ctx.shadowBlur=8;}
+  ctx.fill();ctx.shadowBlur=0;
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════
+//  CREATE BOTH SIMULATIONS
+// ═══════════════════════════════════════════
+const fixedSim = createSim('fixedCanvas', false);
+const adaptSim = createSim('adaptCanvas', true);
+
+// ── Shared spawn sequence (same traffic for both) ──
+let spawnAcc = 0;
+const SPAWN_RATE = 0.65; // real seconds between spawns (adjusted by speed)
+
+function spawnBoth() {
+  const type = VTYPES[Math.floor(Math.random()*VTYPES.length)];
+  const dir  = DIRS[Math.floor(Math.random()*DIRS.length)];
+  fixedSim.spawnVehicle(type, dir);
+  adaptSim.spawnVehicle(type, dir);
+}
+
+// ── Update UI ──
+function updateUI() {
+  const f = fixedSim.getStats();
+  const a = adaptSim.getStats();
+  const elapsed = Math.min(globalTime, SIM_DURATION);
+
+  // Fixed panel
+  document.getElementById('f-passed').textContent = f.passed;
+  document.getElementById('f-wait').textContent = f.avgWait.toFixed(1)+'s';
+  document.getElementById('f-queue').textContent = f.inQueue;
+  document.getElementById('f-tput').textContent = elapsed>0?(f.passed/(elapsed/60)).toFixed(1):'0.0';
+  document.getElementById('f-n').textContent = f.n;
+  document.getElementById('f-s').textContent = f.s;
+  document.getElementById('f-e').textContent = f.e;
+  document.getElementById('f-w').textContent = f.w;
+
+  const fPhaseNS = f.phase==='ns-green'||f.phase==='ns-yellow';
+  const fRem = Math.max(0,Math.ceil(f.phaseTimer-f.phaseAcc));
+  document.getElementById('fns-dot').className='sig-dot '+(f.phase==='ns-green'?'sig-g':f.phase==='ns-yellow'?'sig-y':'sig-r');
+  document.getElementById('few-dot').className='sig-dot '+(f.phase==='ew-green'?'sig-g':f.phase==='ew-yellow'?'sig-y':'sig-r');
+  document.getElementById('fns-t').textContent = fPhaseNS?fRem+'s ('+f.phase.split('-')[1]+')':'—';
+  document.getElementById('few-t').textContent = !fPhaseNS?fRem+'s ('+f.phase.split('-')[1]+')':'—';
+
+  // Adaptive panel
+  document.getElementById('a-passed').textContent = a.passed;
+  document.getElementById('a-wait').textContent = a.avgWait.toFixed(1)+'s';
+  document.getElementById('a-queue').textContent = a.inQueue;
+  document.getElementById('a-tput').textContent = elapsed>0?(a.passed/(elapsed/60)).toFixed(1):'0.0';
+  document.getElementById('a-n').textContent = a.n;
+  document.getElementById('a-s').textContent = a.s;
+  document.getElementById('a-e').textContent = a.e;
+  document.getElementById('a-w').textContent = a.w;
+
+  const aPhaseNS = a.phase==='ns-green'||a.phase==='ns-yellow';
+  const aRem = Math.max(0,Math.ceil(a.phaseTimer-a.phaseAcc));
+  document.getElementById('ans-dot').className='sig-dot '+(a.phase==='ns-green'?'sig-g':a.phase==='ns-yellow'?'sig-y':'sig-r');
+  document.getElementById('aew-dot').className='sig-dot '+(a.phase==='ew-green'?'sig-g':a.phase==='ew-yellow'?'sig-y':'sig-r');
+  document.getElementById('ans-t').textContent = aPhaseNS?aRem+'s ('+a.phase.split('-')[1]+')':'—';
+  document.getElementById('aew-t').textContent = !aPhaseNS?aRem+'s ('+a.phase.split('-')[1]+')':'—';
+
+  // Timer & progress
+  const remaining = Math.max(0, SIM_DURATION - globalTime);
+  document.getElementById('globalTimer').textContent = Math.ceil(remaining)+'s';
+  document.getElementById('progressBar').style.width = Math.min(100,(globalTime/SIM_DURATION*100))+'%';
+}
+
+function showReport() {
+  const f = fixedSim.getStats();
+  const a = adaptSim.getStats();
+  const elapsed = SIM_DURATION;
+
+  document.getElementById('report-duration').textContent = SIM_DURATION;
+  document.getElementById('r-f-passed').textContent = f.passed;
+  document.getElementById('r-a-passed').textContent = a.passed;
+  document.getElementById('r-f-wait').textContent = f.avgWait.toFixed(1)+'s';
+  document.getElementById('r-a-wait').textContent = a.avgWait.toFixed(1)+'s';
+
+  // Table
+  const fTput = f.passed/(elapsed/60);
+  const aTput = a.passed/(elapsed/60);
+
+  function impEl(id, fVal, aVal, lowerIsBetter=false) {
+    const el = document.getElementById(id);
+    if(fVal===0&&aVal===0){el.textContent='—';return;}
+    const diff = lowerIsBetter ? (fVal-aVal)/Math.max(fVal,0.01) : (aVal-fVal)/Math.max(fVal,0.01);
+    const pct = (diff*100).toFixed(1);
+    if(diff>0.005){el.className='improve-val';el.textContent='↑ '+pct+'% better';}
+    else if(diff<-0.005){el.className='worse-val';el.textContent='↓ '+Math.abs(pct)+'% worse';}
+    else{el.textContent='≈ Equal';}
+  }
+
+  document.getElementById('t-f-passed').textContent = f.passed;
+  document.getElementById('t-a-passed').textContent = a.passed;
+  impEl('t-passed-imp', f.passed, a.passed, false);
+
+  document.getElementById('t-f-wait').textContent = f.avgWait.toFixed(2)+'s';
+  document.getElementById('t-a-wait').textContent = a.avgWait.toFixed(2)+'s';
+  impEl('t-wait-imp', f.avgWait, a.avgWait, true);
+
+  document.getElementById('t-f-tput').textContent = fTput.toFixed(1);
+  document.getElementById('t-a-tput').textContent = aTput.toFixed(1);
+  impEl('t-tput-imp', fTput, aTput, false);
+
+  document.getElementById('t-f-totalwait').textContent = f.totalWait.toFixed(0)+'s';
+  document.getElementById('t-a-totalwait').textContent = a.totalWait.toFixed(0)+'s';
+  impEl('t-totalwait-imp', f.totalWait, a.totalWait, true);
+
+  document.getElementById('t-f-cycles').textContent = f.cycles;
+  document.getElementById('t-a-cycles').textContent = a.cycles;
+  const cyclesEl = document.getElementById('t-cycles-note');
+  cyclesEl.textContent = a.cycles > f.cycles ? 'More responsive cycles' : a.cycles < f.cycles ? 'Fewer longer cycles' : 'Same cycles';
+  cyclesEl.className = '';
+
+  // Verdict
+  const passedImpr = f.passed>0 ? ((a.passed-f.passed)/f.passed*100) : 0;
+  const waitImpr   = f.avgWait>0 ? ((f.avgWait-a.avgWait)/f.avgWait*100) : 0;
+  const vTitle = document.getElementById('verdict-title');
+  const vBody  = document.getElementById('verdict-body');
+
+  if(a.passed >= f.passed && a.avgWait <= f.avgWait) {
+    vTitle.textContent = '🏆 Adaptive Signal is More Efficient';
+    vBody.innerHTML = `The Adaptive system cleared <strong>${a.passed - f.passed} more vehicles</strong> (${passedImpr.toFixed(1)}% throughput gain) and reduced average wait time by <strong>${(f.avgWait-a.avgWait).toFixed(1)}s</strong> (${waitImpr.toFixed(1)}% reduction) compared to Fixed-Time signals. By measuring real traffic density before each green phase, the Adaptive system avoids wasting green time on empty lanes — a key inefficiency in traditional fixed-cycle signals.`;
+  } else if(a.passed >= f.passed) {
+    vTitle.textContent = '✅ Adaptive Signal Has Higher Throughput';
+    vBody.innerHTML = `The Adaptive system cleared <strong>${a.passed - f.passed} more vehicles</strong> (${passedImpr.toFixed(1)}% gain). Wait times were comparable — in low-traffic conditions, adaptive and fixed signals perform similarly. Under heavier or uneven traffic, the adaptive advantage grows significantly.`;
+  } else if(a.avgWait < f.avgWait) {
+    vTitle.textContent = '✅ Adaptive Signal Reduces Wait Time';
+    vBody.innerHTML = `The Adaptive system reduced average wait time by <strong>${(f.avgWait-a.avgWait).toFixed(1)}s per vehicle</strong> (${waitImpr.toFixed(1)}% improvement). Under the random traffic spawn used here, both systems handled similar throughput, but Adaptive reduced individual vehicle delay by prioritising busy lanes.`;
+  } else {
+    vTitle.textContent = '📊 Results Were Close This Run';
+    vBody.innerHTML = `This run produced similar results for both systems — this can happen under uniformly random traffic (all directions roughly equal). The Adaptive signal's advantage is most pronounced under <strong>uneven load</strong> (e.g. one direction has significantly more traffic). Try running again — random variation will often show a clearer advantage.`;
+  }
+
+  document.getElementById('report').classList.add('visible');
+  document.getElementById('report').scrollIntoView({behavior:'smooth'});
+}
+
+// ═══════════════════════════════════════════
+//  MAIN LOOP
+// ═══════════════════════════════════════════
+function tick(now) {
+  if(!running) { requestAnimationFrame(tick); return; }
+
+  const rawDt = Math.min((now-lastT)/1000, 0.1);
+  const dt = rawDt * simSpeed;
+  lastT = now;
+
+  globalTime += dt;
+  timeAcc += rawDt;
+
+  // Spawn same vehicles in both
+  spawnAcc += rawDt;
+  while(spawnAcc >= SPAWN_RATE) {
+    spawnBoth();
+    spawnAcc -= SPAWN_RATE;
+  }
+
+  fixedSim.update(dt);
+  adaptSim.update(dt);
+
+  fixedSim.draw();
+  adaptSim.draw();
+
+  updateUI();
+
+  if(globalTime >= SIM_DURATION && !finished) {
+    finished = true;
+    running = false;
+    document.getElementById('mainBtn').textContent='▶ Run Again';
+    document.getElementById('statusPill').textContent='Done';
+    document.getElementById('statusPill').className='status-pill pill-done';
+    document.getElementById('globalTimer').textContent='0s';
+    document.getElementById('progressBar').style.width='100%';
+    showReport();
+  }
+
+  requestAnimationFrame(tick);
+}
+
+function toggleAll() {
+  if(finished) { resetAll(); return; }
+  running = !running;
+  if(running) {
+    lastT = performance.now();
+    document.getElementById('mainBtn').textContent='⏸ Pause Both';
+    document.getElementById('statusPill').textContent='Running';
+    document.getElementById('statusPill').className='status-pill pill-running';
+  } else {
+    document.getElementById('mainBtn').textContent='▶ Resume';
+    document.getElementById('statusPill').textContent='Paused';
+    document.getElementById('statusPill').className='status-pill pill-stopped';
+  }
+}
+
+function resetAll() {
+  running = false; finished = false; globalTime = 0; spawnAcc = 0; timeAcc = 0;
+  fixedSim.reset(); adaptSim.reset();
+  document.getElementById('mainBtn').textContent='▶ Start Both';
+  document.getElementById('statusPill').textContent='Stopped';
+  document.getElementById('statusPill').className='status-pill pill-stopped';
+  document.getElementById('globalTimer').textContent=SIM_DURATION+'s';
+  document.getElementById('progressBar').style.width='0%';
+  document.getElementById('report').classList.remove('visible');
+  updateUI();
+}
+
+// Initial draw
+fixedSim.draw(); adaptSim.draw(); updateUI();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
